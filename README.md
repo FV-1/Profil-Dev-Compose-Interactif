@@ -1,82 +1,133 @@
 # Profil développeur interactif
 
-Application Android en Jetpack Compose qui présente Camille Laurent, une développeuse Android junior fictive, sous forme de petit portfolio interactif. On peut rechercher un projet par titre, description ou technologie, marquer des projets en favoris, n'afficher que les favoris et voir le nombre de projets affichés. Les informations de contact peuvent être affichées ou masquées. Les données sont définies localement dans le code Kotlin.
+## Description
+
+Application Android en Jetpack Compose qui présente le profil de Camille Laurent, une développeuse Android junior (profil fictif). C'est la suite du devoir précédent : la fiche est maintenant un petit portfolio interactif.
+
+On peut rechercher un projet, mettre des projets en favoris, afficher seulement les favoris et voir combien de projets sont affichés. Les données sont écrites directement dans le code Kotlin (pas d'API, pas de base de données).
+
+## Fonctionnalités
+
+- **Recherche** : un champ de recherche filtre les projets par titre, description ou technologie (ex : `Kotlin`, `HTML`). La liste se met à jour à chaque lettre tapée.
+- **Favoris** : chaque projet a un cœur pour l'ajouter ou le retirer des favoris (cœur plein = favori).
+- **Favoris uniquement** : un bouton pour afficher tous les projets ou seulement les favoris.
+- **Nombre de projets** : l'écran affiche `5 projets affichés`, `1 projet affiché`, etc. Le nombre change avec la recherche et le filtre.
+- **Contact** : un bouton pour afficher ou masquer l'e-mail et la localisation.
+
+---
 
 ## États gérés par l'application
 
-| État | Où il est géré |
-| --- | --- |
-| Texte de recherche (`recherche`) | `ProfilViewModel` |
-| Filtre « favoris uniquement » (`favorisUniquement`) | `ProfilViewModel` |
-| Identifiants des projets favoris (`idsFavoris`) | `ProfilViewModel` |
-| Liste des projets affichés (`projetsAffiches`) | Calculée dans `ProfilUiState` à partir des trois états précédents |
-| Affichage des informations de contact (`contactVisible`) | État local dans `ZoneContact` |
+- le texte de recherche (`recherche`)
+- le filtre favoris (`favorisUniquement`)
+- les projets favoris (`idsFavoris`, les id des projets)
+- la liste affichée (`projetsAffiches`, calculée à partir des 3 états du dessus)
+- l'affichage des infos de contact (`contactVisible`, état local)
+
+Les 4 premiers sont dans le ViewModel, le dernier est dans un composable.
 
 ## État local
 
-> Quel état avez-vous conservé directement dans un composable et pourquoi ?
+**Quel état avez-vous conservé directement dans un composable et pourquoi ?**
 
-`ZoneContact` garde `contactVisible` avec `rememberSaveable { mutableStateOf(false) }`. Le bouton « Afficher les informations de contact » affiche l'e-mail, la localisation et le bouton « Contacter Camille ».
+J'ai gardé `contactVisible` dans le composable `ZoneContact`, avec `rememberSaveable { mutableStateOf(false) }`. C'est lui qui affiche ou masque les informations de contact.
 
-Cet état ne concerne que l'affichage de cette zone. Aucun autre composable et aucune donnée de l'écran n'en dépendent, il n'a donc pas sa place dans le ViewModel. `rememberSaveable` conserve la valeur si l'activité est recréée, par exemple lors d'une rotation.
+Cet état sert seulement à cette zone, aucun autre composable n'en a besoin, donc pas besoin de le mettre dans le ViewModel. J'ai utilisé `rememberSaveable` plutôt que `remember` pour que la valeur soit gardée si l'écran est recréé (rotation par exemple).
 
 ## State Hoisting
 
-> Pourquoi votre composable d'écran principal peut-il être considéré comme stateless ?
+**Pourquoi votre composable d'écran principal peut-il être considéré comme stateless ?**
 
-`EcranProfil` ne contient aucun `remember` ni aucun ViewModel. Il reçoit les valeurs à afficher en paramètres : le profil, `projetsAffiches`, `recherche`, `favorisUniquement` et `idsFavoris`. Il reçoit aussi les actions utilisateur en callbacks : `onRechercheChange`, `onFiltreFavorisClick`, `onFavoriClick` et `onContact`.
+`EcranProfil` ne stocke aucun état : pas de `remember`, et il ne connaît pas le ViewModel. Il reçoit tout en paramètres :
 
-Quand l'utilisateur tape une recherche ou touche un cœur, l'écran ne modifie rien lui-même. Il signale seulement l'événement au parent. C'est pour cela que les deux previews peuvent l'afficher dans des états différents sans ViewModel.
+- les valeurs : `profil`, `projetsAffiches`, `recherche`, `favorisUniquement`, `idsFavoris`
+- les actions (callbacks) : `onRechercheChange`, `onFiltreFavorisClick`, `onFavoriClick`, `onContact`
+
+Quand on tape une recherche ou qu'on clique sur un cœur, l'écran ne change rien lui-même, il appelle juste le callback. C'est pour ça que les previews peuvent l'afficher avec des états différents sans ViewModel.
 
 ## ViewModel
 
-> Quel est le rôle de votre ViewModel dans cette application ?
+**Quel est le rôle de votre ViewModel dans cette application ?**
 
-`ProfilViewModel` est la source de vérité de l'écran. Il contient l'état principal (recherche, filtre, favoris, liste des projets) et expose trois actions : `modifierRecherche`, `basculerFiltreFavoris` et `basculerFavori`. Chaque action produit un nouvel état avec `copy`.
+`ProfilViewModel` garde l'état principal de l'écran : la recherche, le filtre, les favoris et la liste des projets. Il a 3 fonctions qui modifient l'état :
 
-Le ViewModel ne dépend d'aucun composant Compose. Il survit aux changements de configuration : la recherche et les favoris restent en place quand on passe du thème clair au thème sombre ou qu'on tourne le téléphone.
+- `modifierRecherche(texte)`
+- `basculerFiltreFavoris()`
+- `basculerFavori(idProjet)`
+
+Il ne dépend d'aucun composant Compose. Et comme il survit aux changements de configuration, la recherche et les favoris ne sont pas perdus quand on passe en thème sombre ou qu'on tourne le téléphone.
 
 ## StateFlow
 
-> Comment l'interface est-elle informée lorsqu'un état change ?
+**Comment l'interface est-elle informée lorsqu'un état change ?**
 
-Le ViewModel garde un `MutableStateFlow<ProfilUiState>` privé (`_etat`) et n'expose qu'un `StateFlow` en lecture seule (`etat`). Seul le ViewModel peut donc modifier l'état.
+Dans le ViewModel il y a un `MutableStateFlow` privé (`_etat`) que seul le ViewModel peut modifier, et un `StateFlow` public en lecture seule (`etat`) que l'interface observe.
 
-`ConteneurProfil` lit ce flux avec `collectAsState()`. À chaque nouvelle valeur publiée par le ViewModel, Compose reçoit le nouvel état et recompose `EcranProfil` avec les nouvelles valeurs. La liste, le compteur et les icônes de favoris se mettent alors à jour.
+`ConteneurProfil` récupère cet état avec `collectAsState()`. Quand le ViewModel publie un nouvel état, Compose le reçoit et redessine `EcranProfil` avec les nouvelles valeurs (la liste, le nombre de projets, les cœurs...).
 
-```
-Utilisateur → callback → ProfilViewModel → nouvel état dans le StateFlow
-           → collectAsState() dans ConteneurProfil → EcranProfil recomposé
-```
+En résumé :
+
+1. L'utilisateur fait une action (ex : clic sur un cœur)
+2. Le callback appelle une fonction du ViewModel
+3. Le ViewModel met à jour l'état dans le `StateFlow`
+4. `collectAsState()` récupère le nouvel état
+5. L'écran se met à jour
+
+---
 
 ## Organisation du code
 
-| Élément | Fichier | Rôle |
-| --- | --- | --- |
-| `Projet`, `Profil`, `camille`, `projetsCamille` | `Donnees.kt` | Données locales. Chaque projet a un `id` unique. |
-| `ProfilUiState` | `ProfilViewModel.kt` | Regroupe l'état de l'écran et calcule `projetsAffiches` (recherche + filtre favoris). |
-| `ProfilViewModel` | `ProfilViewModel.kt` | Gère l'état avec un `StateFlow` et expose les actions utilisateur. |
-| `ConteneurProfil` | `MainActivity.kt` | Récupère le ViewModel, collecte le `StateFlow` et transmet valeurs et callbacks à l'écran. |
-| `EcranProfil` | `MainActivity.kt` | Écran principal stateless. |
-| `ChampRecherche` | `MainActivity.kt` | Champ de recherche avec bouton pour effacer. |
-| `BarreFiltre` | `MainActivity.kt` | Nombre de projets affichés et filtre « Favoris uniquement ». |
-| `CarteProjet` | `MainActivity.kt` | Carte d'un projet avec bouton favori (cœur plein ou vide). |
-| `ZoneContact` | `MainActivity.kt` | Zone de contact avec son état local d'affichage. |
-| `EnteteProfil`, `TitreSection`, `Pastille` | `MainActivity.kt` | Composants d'affichage repris du devoir précédent. |
+### Donnees.kt
+
+- **`Projet`** : un projet (`id`, `titre`, `description`, `technologies`)
+- **`Profil`** : les infos du profil (nom, rôle, compétences, contact...)
+- **`camille`** et **`projetsCamille`** : les données locales (5 projets)
+
+### ProfilViewModel.kt
+
+- **`ProfilUiState`** : la classe qui regroupe l'état de l'écran. Elle calcule aussi `projetsAffiches` en appliquant la recherche et le filtre favoris.
+- **`ProfilViewModel`** : gère l'état avec le `StateFlow` et les actions de l'utilisateur.
+
+### MainActivity.kt
+
+- **`ConteneurProfil`** : fait le lien entre le ViewModel et Compose (récupère le ViewModel, collecte le `StateFlow`, passe les valeurs et les fonctions à l'écran).
+- **`EcranProfil`** : l'écran principal, stateless.
+- **`ChampRecherche`** : le champ de recherche, avec une croix pour effacer.
+- **`BarreFiltre`** : le nombre de projets affichés et le bouton « Favoris uniquement ».
+- **`CarteProjet`** : la carte d'un projet avec son bouton favori.
+- **`ZoneContact`** : la zone de contact avec son état local.
+- **`EnteteProfil`**, **`TitreSection`**, **`Pastille`** : composants repris du devoir précédent.
 
 ## Previews
 
-Les deux previews utilisent directement `EcranProfil` avec un `ProfilUiState` construit à la main, sans ViewModel :
+Les 2 previews utilisent directement `EcranProfil` (sans ViewModel) :
 
-- **Tous les projets, aucun favori** (thème clair) : recherche vide, filtre désactivé, 5 projets affichés.
-- **Recherche Kotlin, favoris uniquement** (thème sombre) : recherche « Kotlin », filtre activé, trois favoris, dont deux correspondent à la recherche.
+- **Tous les projets, aucun favori** (thème clair) : recherche vide, filtre désactivé, les 5 projets sont affichés.
+- **Recherche Kotlin, favoris uniquement** (thème sombre) : recherche `Kotlin`, filtre activé, 3 favoris dont 2 qui correspondent à la recherche.
 
 ## Captures d'écran
 
-| Favoris ajoutés (clair) | Recherche « Kotlin » + favoris uniquement (sombre) |
+| Favoris ajoutés (clair) | Recherche Kotlin + favoris uniquement (sombre) |
 | --- | --- |
 | ![Liste complète avec deux projets en favoris](docs/app-favoris-clair.png) | ![Recherche Kotlin avec le filtre favoris activé](docs/app-recherche-sombre.png) |
 
-## Lancer le projet
+---
 
-Ouvrir ce dossier dans Android Studio avec un JDK 17 ou 21 et le SDK Android 35, puis lancer la configuration `app`. Les previews sont dans `MainActivity.kt`, en mode **Split** ou **Design**.
+## Installation
+
+### Prérequis
+
+- Android Studio
+- JDK 17 ou 21
+- SDK Android 35
+
+### Lancer le projet
+
+1. Clonez ce repository :
+    ```bash
+    git clone https://github.com/FV-1/Profil-Dev-Compose-Interactif.git
+    ```
+2. Ouvrez le dossier dans Android Studio et attendez la synchronisation Gradle
+3. Lancez la configuration `app` sur un émulateur ou un téléphone
+
+Les previews sont dans `MainActivity.kt` (mode **Split** ou **Design**).
