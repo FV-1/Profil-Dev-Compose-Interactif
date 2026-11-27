@@ -1,38 +1,82 @@
-# Profil développeur UI
+# Profil développeur interactif
 
-Application Android en Jetpack Compose qui présente Camille Laurent, une développeuse Android junior fictive. La fiche contient son avatar, sa disponibilité, ses compétences, ses projets et une section de contact. Les données sont définies dans le code Kotlin.
+Application Android en Jetpack Compose qui présente Camille Laurent, une développeuse Android junior fictive, sous forme de petit portfolio interactif. On peut rechercher un projet par titre, description ou technologie, marquer des projets en favoris, n'afficher que les favoris et voir le nombre de projets affichés. Les informations de contact peuvent être affichées ou masquées. Les données sont définies localement dans le code Kotlin.
 
-## Composants Compose
+## États gérés par l'application
 
-- `Text` pour le nom, les titres de section et les descriptions.
-- `Image` pour l’avatar local aux initiales de Camille.
-- `Card` pour chaque projet. La même fonction `CarteProjet` reçoit les données de chaque carte.
-- `OutlinedTextField` en lecture seule pour l’adresse e-mail et `Icon` pour le pictogramme d’enveloppe.
-- `Button` pour l’action « Contacter Camille ». Le clic transmet l’événement à un callback prévu pour une future action.
-- `Surface` pour le fond arrondi de l’en-tête, le badge de l’avatar et les pastilles.
+| État | Où il est géré |
+| --- | --- |
+| Texte de recherche (`recherche`) | `ProfilViewModel` |
+| Filtre « favoris uniquement » (`favorisUniquement`) | `ProfilViewModel` |
+| Identifiants des projets favoris (`idsFavoris`) | `ProfilViewModel` |
+| Liste des projets affichés (`projetsAffiches`) | Calculée dans `ProfilUiState` à partir des trois états précédents |
+| Affichage des informations de contact (`contactVisible`) | État local dans `ZoneContact` |
 
-## Mise en page et listes
+## État local
 
-`Scaffold` fournit les marges système. Une `Box` centre la fiche et une seconde superpose le badge à l’avatar. Une `Row` place l’avatar à côté du nom et du rôle. Les `Column` empilent le contenu des cartes et du contact. Les `Spacer` séparent les éléments de l’en-tête.
+> Quel état avez-vous conservé directement dans un composable et pourquoi ?
 
-La `LazyColumn` permet de faire défiler l’ensemble de la fiche. Chaque projet est un élément de la liste rendu par `CarteProjet`. Une `LazyRow` permet de faire défiler les compétences horizontalement. Chaque compétence utilise `Pastille`, également utilisée pour la disponibilité.
+`ZoneContact` garde `contactVisible` avec `rememberSaveable { mutableStateOf(false) }`. Le bouton « Afficher les informations de contact » affiche l'e-mail, la localisation et le bouton « Contacter Camille ».
 
-## Thèmes clair et sombre
+Cet état ne concerne que l'affichage de cette zone. Aucun autre composable et aucune donnée de l'écran n'en dépendent, il n'a donc pas sa place dans le ViewModel. `rememberSaveable` conserve la valeur si l'activité est recréée, par exemple lors d'une rotation.
 
-Le thème Material 3 suit le réglage système. Les deux palettes utilisent le vert pour le bouton, le rôle et les pastilles. Le thème clair combine un fond pâle avec des cartes ivoire. Le thème sombre combine un fond vert foncé avec des cartes et des textes plus clairs. Les styles de `MaterialTheme.typography` hiérarchisent le nom, les titres et le texte courant. Les formes de `MaterialTheme.shapes` donnent des coins cohérents aux surfaces et aux cartes.
+## State Hoisting
 
-## Notions du chapitre réutilisées
+> Pourquoi votre composable d'écran principal peut-il être considéré comme stateless ?
 
-J’ai réutilisé les composants fondamentaux, les layouts, les listes paresseuses et les cartes paramétrées. J’ai également appliqué les couleurs, la typographie et les formes de Material 3 dans les modes clair et sombre. Deux previews présentent le même profil avec les deux thèmes.
+`EcranProfil` ne contient aucun `remember` ni aucun ViewModel. Il reçoit les valeurs à afficher en paramètres : le profil, `projetsAffiches`, `recherche`, `favorisUniquement` et `idsFavoris`. Il reçoit aussi les actions utilisateur en callbacks : `onRechercheChange`, `onFiltreFavorisClick`, `onFavoriClick` et `onContact`.
+
+Quand l'utilisateur tape une recherche ou touche un cœur, l'écran ne modifie rien lui-même. Il signale seulement l'événement au parent. C'est pour cela que les deux previews peuvent l'afficher dans des états différents sans ViewModel.
+
+## ViewModel
+
+> Quel est le rôle de votre ViewModel dans cette application ?
+
+`ProfilViewModel` est la source de vérité de l'écran. Il contient l'état principal (recherche, filtre, favoris, liste des projets) et expose trois actions : `modifierRecherche`, `basculerFiltreFavoris` et `basculerFavori`. Chaque action produit un nouvel état avec `copy`.
+
+Le ViewModel ne dépend d'aucun composant Compose. Il survit aux changements de configuration : la recherche et les favoris restent en place quand on passe du thème clair au thème sombre ou qu'on tourne le téléphone.
+
+## StateFlow
+
+> Comment l'interface est-elle informée lorsqu'un état change ?
+
+Le ViewModel garde un `MutableStateFlow<ProfilUiState>` privé (`_etat`) et n'expose qu'un `StateFlow` en lecture seule (`etat`). Seul le ViewModel peut donc modifier l'état.
+
+`ConteneurProfil` lit ce flux avec `collectAsState()`. À chaque nouvelle valeur publiée par le ViewModel, Compose reçoit le nouvel état et recompose `EcranProfil` avec les nouvelles valeurs. La liste, le compteur et les icônes de favoris se mettent alors à jour.
+
+```
+Utilisateur → callback → ProfilViewModel → nouvel état dans le StateFlow
+           → collectAsState() dans ConteneurProfil → EcranProfil recomposé
+```
+
+## Organisation du code
+
+| Élément | Fichier | Rôle |
+| --- | --- | --- |
+| `Projet`, `Profil`, `camille`, `projetsCamille` | `Donnees.kt` | Données locales. Chaque projet a un `id` unique. |
+| `ProfilUiState` | `ProfilViewModel.kt` | Regroupe l'état de l'écran et calcule `projetsAffiches` (recherche + filtre favoris). |
+| `ProfilViewModel` | `ProfilViewModel.kt` | Gère l'état avec un `StateFlow` et expose les actions utilisateur. |
+| `ConteneurProfil` | `MainActivity.kt` | Récupère le ViewModel, collecte le `StateFlow` et transmet valeurs et callbacks à l'écran. |
+| `EcranProfil` | `MainActivity.kt` | Écran principal stateless. |
+| `ChampRecherche` | `MainActivity.kt` | Champ de recherche avec bouton pour effacer. |
+| `BarreFiltre` | `MainActivity.kt` | Nombre de projets affichés et filtre « Favoris uniquement ». |
+| `CarteProjet` | `MainActivity.kt` | Carte d'un projet avec bouton favori (cœur plein ou vide). |
+| `ZoneContact` | `MainActivity.kt` | Zone de contact avec son état local d'affichage. |
+| `EnteteProfil`, `TitreSection`, `Pastille` | `MainActivity.kt` | Composants d'affichage repris du devoir précédent. |
+
+## Previews
+
+Les deux previews utilisent directement `EcranProfil` avec un `ProfilUiState` construit à la main, sans ViewModel :
+
+- **Tous les projets, aucun favori** (thème clair) : recherche vide, filtre désactivé, 5 projets affichés.
+- **Recherche Kotlin, favoris uniquement** (thème sombre) : recherche « Kotlin », filtre activé, trois favoris, dont deux correspondent à la recherche.
+
+## Captures d'écran
+
+| Favoris ajoutés (clair) | Recherche « Kotlin » + favoris uniquement (sombre) |
+| --- | --- |
+| ![Liste complète avec deux projets en favoris](docs/app-favoris-clair.png) | ![Recherche Kotlin avec le filtre favoris activé](docs/app-recherche-sombre.png) |
 
 ## Lancer le projet
 
-Ouvrir ce dossier dans Android Studio avec un JDK 17 ou 21 et le SDK Android 35, puis lancer la configuration `app`. Les deux previews se trouvent dans `MainActivity.kt`, accessibles en mode **Split** ou **Design**.
-
-## Captures des previews
-
-Les deux aperçus ont été rendus avec Paparazzi.
-
-| Thème clair | Thème sombre |
-| --- | --- |
-| ![Fiche de Camille en thème clair](docs/profil-clair.png) | ![Fiche de Camille en thème sombre](docs/profil-sombre.png) |
+Ouvrir ce dossier dans Android Studio avec un JDK 17 ou 21 et le SDK Android 35, puis lancer la configuration `app`. Les previews sont dans `MainActivity.kt`, en mode **Split** ou **Design**.

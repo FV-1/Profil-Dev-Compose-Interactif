@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ProfilDeveloppeurUI"
+rootProject.name = "ProfilDeveloppeurInteractif"
 include(":app")

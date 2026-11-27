@@ -22,12 +22,20 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -35,6 +43,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,19 +57,23 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 private val couleursClaires = lightColorScheme(
     primary = Color(0xFF215B51),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFC9EEE1),
     onPrimaryContainer = Color(0xFF10382E),
+    secondaryContainer = Color(0xFFC9EEE1),
+    onSecondaryContainer = Color(0xFF10382E),
     background = Color(0xFFF0F4F1),
     onBackground = Color(0xFF182620),
     surface = Color(0xFFFFFDF8),
     onSurface = Color(0xFF182620),
     surfaceVariant = Color(0xFFE2EBE5),
     onSurfaceVariant = Color(0xFF42534C),
-    outline = Color(0xFF65786D)
+    outline = Color(0xFF65786D),
+    error = Color(0xFFB3261E)
 )
 
 private val couleursSombres = darkColorScheme(
@@ -64,38 +81,16 @@ private val couleursSombres = darkColorScheme(
     onPrimary = Color(0xFF07372E),
     primaryContainer = Color(0xFF244C42),
     onPrimaryContainer = Color(0xFFD0F3E7),
+    secondaryContainer = Color(0xFF244C42),
+    onSecondaryContainer = Color(0xFFD0F3E7),
     background = Color(0xFF121B17),
     onBackground = Color(0xFFE2EDE6),
     surface = Color(0xFF1F2A24),
     onSurface = Color(0xFFE2EDE6),
     surfaceVariant = Color(0xFF304139),
     onSurfaceVariant = Color(0xFFC2D2C8),
-    outline = Color(0xFF92A69A)
-)
-
-private data class Projet(val nom: String, val description: String, val technologie: String)
-
-private data class Profil(
-    val nom: String,
-    val role: String,
-    val description: String,
-    val disponibilite: String,
-    val competences: List<String>,
-    val projets: List<Projet>,
-    val email: String
-)
-
-private val camille = Profil(
-    nom = "Camille Laurent",
-    role = "Développeuse Android junior",
-    description = "Je crée des applications mobiles accessibles et faciles à prendre en main.",
-    disponibilite = "Disponible pour un stage à Lyon",
-    competences = listOf("Kotlin", "Jetpack Compose", "Git", "Material 3"),
-    projets = listOf(
-        Projet("Carnet de randonnée", "Fiche de parcours avec distance, durée et difficulté.", "Jetpack Compose"),
-        Projet("Fiche Profil développeur", "Écran de présentation avec cartes et thèmes clair et sombre.", "Material 3")
-    ),
-    email = "camille@example.com"
+    outline = Color(0xFF92A69A),
+    error = Color(0xFFF2B8B5)
 )
 
 class MainActivity : ComponentActivity() {
@@ -104,9 +99,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ThemeProfil {
-                EcranProfil(camille, onContact = {
-                    // Une future version pourra ouvrir un client de messagerie.
-                })
+                ConteneurProfil()
             }
         }
     }
@@ -121,7 +114,36 @@ private fun ThemeProfil(sombre: Boolean = isSystemInDarkTheme(), contenu: @Compo
 }
 
 @Composable
-private fun EcranProfil(profil: Profil, onContact: () -> Unit, modifier: Modifier = Modifier) {
+private fun ConteneurProfil(viewModel: ProfilViewModel = viewModel()) {
+    val etat by viewModel.etat.collectAsState()
+    EcranProfil(
+        profil = camille,
+        projetsAffiches = etat.projetsAffiches,
+        recherche = etat.recherche,
+        favorisUniquement = etat.favorisUniquement,
+        idsFavoris = etat.idsFavoris,
+        onRechercheChange = viewModel::modifierRecherche,
+        onFiltreFavorisClick = viewModel::basculerFiltreFavoris,
+        onFavoriClick = viewModel::basculerFavori,
+        onContact = {
+            // Une future version pourra ouvrir un client de messagerie.
+        }
+    )
+}
+
+@Composable
+private fun EcranProfil(
+    profil: Profil,
+    projetsAffiches: List<Projet>,
+    recherche: String,
+    favorisUniquement: Boolean,
+    idsFavoris: Set<Int>,
+    onRechercheChange: (String) -> Unit,
+    onFiltreFavorisClick: () -> Unit,
+    onFavoriClick: (Int) -> Unit,
+    onContact: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Scaffold(modifier = modifier) { margesSysteme ->
         Box(
             modifier = Modifier.fillMaxWidth().padding(margesSysteme),
@@ -140,9 +162,26 @@ private fun EcranProfil(profil: Profil, onContact: () -> Unit, modifier: Modifie
                     }
                 }
                 item { TitreSection("Projets") }
-                items(profil.projets) { projet -> CarteProjet(projet) }
+                item { ChampRecherche(recherche, onRechercheChange) }
+                item {
+                    BarreFiltre(
+                        nombreAffiches = projetsAffiches.size,
+                        favorisUniquement = favorisUniquement,
+                        onFiltreFavorisClick = onFiltreFavorisClick
+                    )
+                }
+                if (projetsAffiches.isEmpty()) {
+                    item { MessageListeVide(favorisUniquement) }
+                }
+                items(projetsAffiches, key = { it.id }) { projet ->
+                    CarteProjet(
+                        projet = projet,
+                        favori = projet.id in idsFavoris,
+                        onFavoriClick = { onFavoriClick(projet.id) }
+                    )
+                }
                 item { TitreSection("Contact") }
-                item { ZoneContact(profil.email, onContact) }
+                item { ZoneContact(profil, onContact) }
             }
         }
     }
@@ -227,57 +266,195 @@ private fun Pastille(texte: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CarteProjet(projet: Projet, modifier: Modifier = Modifier) {
+private fun ChampRecherche(
+    recherche: String,
+    onRechercheChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = recherche,
+        onValueChange = onRechercheChange,
+        singleLine = true,
+        label = { Text("Rechercher un projet") },
+        placeholder = { Text("Titre ou technologie") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (recherche.isNotEmpty()) {
+                IconButton(onClick = { onRechercheChange("") }) {
+                    Icon(Icons.Filled.Clear, contentDescription = "Effacer la recherche")
+                }
+            }
+        },
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun BarreFiltre(
+    nombreAffiches: Int,
+    favorisUniquement: Boolean,
+    onFiltreFavorisClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (nombreAffiches > 1) "$nombreAffiches projets affichés" else "$nombreAffiches projet affiché",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FilterChip(
+            selected = favorisUniquement,
+            onClick = onFiltreFavorisClick,
+            label = { Text("Favoris uniquement") },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (favorisUniquement) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun MessageListeVide(favorisUniquement: Boolean, modifier: Modifier = Modifier) {
+    Text(
+        text = if (favorisUniquement) {
+            "Aucun projet favori ne correspond à la recherche."
+        } else {
+            "Aucun projet ne correspond à la recherche."
+        },
+        modifier = modifier.fillMaxWidth().padding(vertical = 12.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun CarteProjet(
+    projet: Projet,
+    favori: Boolean,
+    onFavoriClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            Text(projet.nom, style = MaterialTheme.typography.titleSmall)
-            Text(
-                projet.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                projet.technologie,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Column(
+                modifier = Modifier.weight(1f).padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(projet.titre, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    projet.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    projet.technologies.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            IconButton(onClick = onFavoriClick) {
+                Icon(
+                    imageVector = if (favori) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (favori) {
+                        "Retirer ${projet.titre} des favoris"
+                    } else {
+                        "Ajouter ${projet.titre} aux favoris"
+                    },
+                    tint = if (favori) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ZoneContact(email: String, onContact: () -> Unit, modifier: Modifier = Modifier) {
+private fun ZoneContact(profil: Profil, onContact: () -> Unit, modifier: Modifier = Modifier) {
+    var contactVisible by rememberSaveable { mutableStateOf(false) }
+
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = email,
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text("Adresse e-mail") },
-            leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(onClick = onContact, modifier = Modifier.fillMaxWidth()) {
-            Text("Contacter Camille")
+        OutlinedButton(onClick = { contactVisible = !contactVisible }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (contactVisible) "Masquer les informations de contact" else "Afficher les informations de contact")
+        }
+        if (contactVisible) {
+            OutlinedTextField(
+                value = profil.email,
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                label = { Text("Adresse e-mail") },
+                leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = profil.localisation,
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                label = { Text("Localisation") },
+                leadingIcon = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(onClick = onContact, modifier = Modifier.fillMaxWidth()) {
+                Text("Contacter Camille")
+            }
         }
     }
 }
 
-@Preview(name = "Profil clair", widthDp = 390, heightDp = 820, showBackground = true)
+@Preview(name = "Tous les projets, aucun favori", widthDp = 390, heightDp = 1100, showBackground = true)
 @Composable
-private fun ApercuClair() {
-    ThemeProfil(sombre = false) { EcranProfil(camille, onContact = {}) }
+private fun ApercuTousLesProjets() {
+    val etat = ProfilUiState(projets = projetsCamille)
+    ThemeProfil(sombre = false) {
+        EcranProfil(
+            profil = camille,
+            projetsAffiches = etat.projetsAffiches,
+            recherche = etat.recherche,
+            favorisUniquement = etat.favorisUniquement,
+            idsFavoris = etat.idsFavoris,
+            onRechercheChange = {},
+            onFiltreFavorisClick = {},
+            onFavoriClick = {},
+            onContact = {}
+        )
+    }
 }
 
-@Preview(name = "Profil sombre", widthDp = 390, heightDp = 820, showBackground = true)
+@Preview(name = "Recherche Kotlin, favoris uniquement", widthDp = 390, heightDp = 1100, showBackground = true)
 @Composable
-private fun ApercuSombre() {
-    ThemeProfil(sombre = true) { EcranProfil(camille, onContact = {}) }
+private fun ApercuRechercheFavoris() {
+    val etat = ProfilUiState(
+        projets = projetsCamille,
+        recherche = "Kotlin",
+        favorisUniquement = true,
+        idsFavoris = setOf(1, 3, 4)
+    )
+    ThemeProfil(sombre = true) {
+        EcranProfil(
+            profil = camille,
+            projetsAffiches = etat.projetsAffiches,
+            recherche = etat.recherche,
+            favorisUniquement = etat.favorisUniquement,
+            idsFavoris = etat.idsFavoris,
+            onRechercheChange = {},
+            onFiltreFavorisClick = {},
+            onFavoriClick = {},
+            onContact = {}
+        )
+    }
 }
